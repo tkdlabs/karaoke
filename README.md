@@ -77,6 +77,24 @@ Both a full deploy (frontend + backend via generated `start.sh`/`stop.sh`) and a
 serve-only systemd deploy (`--serve --host <server>`) are supported, locally or
 over SSH — the script is self-contained (Python stdlib only).
 
+### Systemd user services (local machine)
+
+The backend and frontend can also run as systemd **user** services
+(`karaoke-backend.service`, `karaoke-frontend.service`) — see
+`features/done_41_feature_systemd_services.md` for the unit files and setup.
+
+```bash
+# Backend: server/.venv (Python 3.13) + requirements.txt
+# Frontend: npm install + npm run build (production)
+
+systemctl --user status  karaoke-backend karaoke-frontend
+systemctl --user restart karaoke-backend karaoke-frontend
+journalctl --user -u karaoke-backend -f
+```
+
+User lingering must be enabled (`loginctl enable-linger $USER`) for the services
+to start at boot without a login session.
+
 ## License & responsible use
 
 This project is MIT-licensed (see `LICENSE`). Third-party dependencies and
