@@ -246,6 +246,7 @@ export function LyricsEditor({
     if (selectedLineIndex == null) return;
 
     if (mode === "unsynced") {
+      const wasAnchored = lines[selectedLineIndex]?.time != null;
       const updatedLines = lines.map((line, i) =>
         i === selectedLineIndex ? { ...line, time: currentTime } : line
       );
@@ -254,6 +255,10 @@ export function LyricsEditor({
 
       const hasUntimed = updatedLines.some((line) => line.time == null);
       if (hasUntimed) {
+        // Re-anchoring an already-timestamped line should correct it in place
+        // instead of jumping away to the next untimed line.
+        if (wasAnchored) return;
+
         let nextIndex = updatedLines.findIndex(
           (line, i) => i > selectedLineIndex && line.time == null
         );
