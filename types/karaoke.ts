@@ -50,6 +50,11 @@ export interface AddSongRequest {
   thumbnail_url: string;
 }
 
+export interface UpdateSongMetadataRequest {
+  title: string;
+  artist: string | null;
+}
+
 export interface LyricsSearchResult {
   track_id: number;
   track_name: string;

@@ -5,6 +5,7 @@ import type { Song } from "@/types/karaoke";
 import type { BulkStatus } from "@/lib/api";
 import { SongPlayer } from "./SongPlayer";
 import { LyricsEditor } from "./LyricsEditor";
+import { EditMetadataModal } from "./EditMetadataModal";
 
 function formatDuration(seconds: number | null): string {
   if (!seconds) return "--:--";
@@ -161,6 +162,7 @@ export function SongLibrary({
   const [vocalLevels, setVocalLevels] = useState<Record<string, number>>({});
   const [playingSong, setPlayingSong] = useState<{ song: Song; videoVariant: "original" | "overlay_lyrics" | "overlay_romanized" } | null>(null);
   const [editingLyricsSong, setEditingLyricsSong] = useState<Song | null>(null);
+  const [editingMetadataSong, setEditingMetadataSong] = useState<Song | null>(null);
   const [eqMatchFlags, setEqMatchFlags] = useState<Record<string, boolean>>({});
   const [exciterFlags, setExciterFlags] = useState<Record<string, boolean>>({});
   const [passesFlags, setPassesFlags] = useState<Record<string, number>>({});
@@ -372,14 +374,23 @@ export function SongLibrary({
                 </div>
               )}
               <div className="p-3">
-                <a
-                  href={song.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-sm line-clamp-2 hover:text-blue-400 transition-colors"
-                >
-                  {song.title}
-                </a>
+                <div className="flex items-start justify-between gap-2">
+                  <a
+                    href={song.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-sm line-clamp-2 hover:text-blue-400 transition-colors min-w-0"
+                  >
+                    {song.title}
+                  </a>
+                  <button
+                    onClick={() => setEditingMetadataSong(song)}
+                    className="px-2 py-0.5 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+                    title="Edit title and artist"
+                  >
+                    Edit Info
+                  </button>
+                </div>
                 <div className="flex items-center gap-2 mt-1">
                   <span className="text-gray-400 text-xs truncate">{song.artist}</span>
                   <span className="text-gray-600 text-xs">·</span>
@@ -748,6 +759,14 @@ export function SongLibrary({
           duration={editingLyricsSong.duration || 0}
           lyricsSynced={editingLyricsSong.lyrics_synced}
           onClose={() => setEditingLyricsSong(null)}
+          onSaved={onSongsRefresh}
+        />
+      )}
+
+      {editingMetadataSong && (
+        <EditMetadataModal
+          song={editingMetadataSong}
+          onClose={() => setEditingMetadataSong(null)}
           onSaved={onSongsRefresh}
         />
       )}

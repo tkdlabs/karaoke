@@ -20,6 +20,11 @@ class AddSongRequest(BaseModel):
     thumbnail_url: str
 
 
+class UpdateSongMetadataRequest(BaseModel):
+    title: str
+    artist: str | None = None
+
+
 class Song(BaseModel):
     id: str
     title: str

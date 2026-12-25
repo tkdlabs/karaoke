@@ -47,6 +47,7 @@ npm install && npm run dev -- -p 3002
 │   ├── SongPlayer.tsx        # Audio+video player — dual-buffer crossfade, 21 variants (7 pitch × 3 vocal)
 │   ├── LyricsEditor.tsx      # Adjust LRC timestamps line-by-line with anchor-based offset
 │   ├── LyricsSearchModal.tsx # Search & preview lrclib.net results
+│   ├── EditMetadataModal.tsx # Edit song title/artist metadata
 │   └── SearchResults.tsx     # YouTube search result cards
 ├── lib/
 │   └── api.ts                # All fetch calls to backend (API_BASE = http://localhost:8001)
@@ -101,6 +102,7 @@ GET  /api/songs                                     # list all songs
 GET  /api/songs/{id}                                # single song
 POST /api/songs                                     # add song from YouTube (triggers download bg thread; 409 without yt-dlp)
 POST /api/songs/import                              # import a local video file (multipart, no yt-dlp required)
+PUT  /api/songs/{id}/metadata                       # edit song title/artist
 DEL  /api/songs/{id}                                # delete song + all files
 
 GET  /api/lyrics/search?q=<query>&duration=<sec>    # search lrclib.net

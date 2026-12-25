@@ -711,6 +711,78 @@ class TestFullMode:
     resp = full_mode_client.delete(f"/api/songs/{_SONG_ID}")
     assert resp.status_code != 405
 
+  # -- PUT /api/songs/{id}/metadata ------------------------------------------
+
+  def test_update_metadata_404_when_song_not_found(
+    self, full_mode_client: TestClient
+  ) -> None:
+    resp = full_mode_client.put(
+      f"/api/songs/{_MISSING_ID}/metadata",
+      json={"title": "New Title", "artist": "New Artist"},
+    )
+    assert resp.status_code == 404
+
+  def test_update_metadata_updates_title_and_artist(
+    self, full_mode_client: TestClient
+  ) -> None:
+    data_dir = _data_dir_from_client(full_mode_client)
+    insert_test_song(data_dir, _SONG_ID)
+
+    resp = full_mode_client.put(
+      f"/api/songs/{_SONG_ID}/metadata",
+      json={"title": "New Title", "artist": "New Artist"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["title"] == "New Title"
+    assert body["artist"] == "New Artist"
+
+    # Persisted for subsequent reads
+    get_resp = full_mode_client.get(f"/api/songs/{_SONG_ID}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["title"] == "New Title"
+    assert get_resp.json()["artist"] == "New Artist"
+
+  def test_update_metadata_trims_and_allows_clearing_artist(
+    self, full_mode_client: TestClient
+  ) -> None:
+    data_dir = _data_dir_from_client(full_mode_client)
+    insert_test_song(data_dir, _SONG_ID)
+
+    resp = full_mode_client.put(
+      f"/api/songs/{_SONG_ID}/metadata",
+      json={"title": "  Spaced Title  ", "artist": "   "},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["title"] == "Spaced Title"
+    assert body["artist"] is None
+
+  def test_update_metadata_400_when_title_empty(
+    self, full_mode_client: TestClient
+  ) -> None:
+    data_dir = _data_dir_from_client(full_mode_client)
+    insert_test_song(data_dir, _SONG_ID)
+
+    resp = full_mode_client.put(
+      f"/api/songs/{_SONG_ID}/metadata",
+      json={"title": "   ", "artist": "Artist"},
+    )
+    assert resp.status_code == 400
+    # Original title is preserved
+    assert full_mode_client.get(f"/api/songs/{_SONG_ID}").json()["title"] == "Test Song"
+
+  def test_update_metadata_not_405_in_full_mode(
+    self, full_mode_client: TestClient
+  ) -> None:
+    data_dir = _data_dir_from_client(full_mode_client)
+    insert_test_song(data_dir, _SONG_ID)
+    resp = full_mode_client.put(
+      f"/api/songs/{_SONG_ID}/metadata",
+      json={"title": "Updated", "artist": None},
+    )
+    assert resp.status_code != 405
+
   # -- GET /api/lyrics/search ------------------------------------------------
 
   def test_lyrics_search_returns_results(self, full_mode_client: TestClient) -> None:
@@ -1323,6 +1395,17 @@ class TestServeMode:
 
   def test_search_blocked_in_serve_mode(self, serve_mode_client: TestClient) -> None:
     resp = serve_mode_client.get("/api/search?q=test")
+    self._assert_write_blocked(resp)
+
+  # -- PUT /api/songs/{id}/metadata ------------------------------------------
+
+  def test_put_metadata_blocked_in_serve_mode(
+    self, serve_mode_client: TestClient
+  ) -> None:
+    resp = serve_mode_client.put(
+      f"/api/songs/{_SONG_ID}/metadata",
+      json={"title": "New Title", "artist": "New Artist"},
+    )
     self._assert_write_blocked(resp)
 
   # -- GET /api/lyrics/search ------------------------------------------------

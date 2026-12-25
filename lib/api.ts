@@ -4,6 +4,7 @@ import type {
   AddSongRequest,
   LyricsSearchResult,
   SetLyricsRequest,
+  UpdateSongMetadataRequest,
   AdjustLyricsRequest,
 } from "@/types/karaoke";
 
@@ -87,6 +88,16 @@ export async function importVideo(
 
 export async function deleteSong(id: string): Promise<void> {
   await fetchApi(`/api/songs/${id}`, { method: "DELETE" });
+}
+
+export async function updateSongMetadata(
+  songId: string,
+  req: UpdateSongMetadataRequest
+): Promise<Song> {
+  return fetchApi(`/api/songs/${songId}/metadata`, {
+    method: "PUT",
+    body: JSON.stringify(req),
+  });
 }
 
 export async function searchLyrics(

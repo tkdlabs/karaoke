@@ -36,6 +36,7 @@ from models import (
   SearchResult,
   SetLyricsRequest,
   Song,
+  UpdateSongMetadataRequest,
   VariantsRequest,
 )
 
@@ -544,6 +545,21 @@ def search_lyrics(q: str = Query(..., min_length=1), duration: float | None = No
     return lrclib.search(q, duration=duration)
   except Exception as e:
     raise HTTPException(status_code=502, detail=str(e))
+
+
+@write_router.put("/api/songs/{song_id}/metadata", response_model=Song)
+def update_song_metadata(song_id: str, req: UpdateSongMetadataRequest):
+  """Update editable song metadata (title and artist)."""
+  song = db.get_song(song_id)
+  if not song:
+    raise HTTPException(status_code=404, detail="Song not found")
+
+  title = req.title.strip()
+  if not title:
+    raise HTTPException(status_code=400, detail="Title cannot be empty")
+
+  artist = req.artist.strip() if req.artist else None
+  return db.update_song(song_id, title=title, artist=artist or None)
 
 
 @write_router.put("/api/songs/{song_id}/lyrics", response_model=Song)
