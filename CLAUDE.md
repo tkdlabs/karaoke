@@ -45,7 +45,7 @@ npm install && npm run dev -- -p 3002
 ├── components/
 │   ├── SongLibrary.tsx       # Grid of songs with collapsible processing controls (stems/variants/overlay/export)
 │   ├── SongPlayer.tsx        # Audio+video player — dual-buffer crossfade, 21 variants (7 pitch × 3 vocal)
-│   ├── LyricsEditor.tsx      # Adjust LRC timestamps line-by-line with anchor-based offset
+│   ├── LyricsEditor.tsx      # Adjust synced LRC timestamps or anchor timestamps onto plain lyrics
 │   ├── LyricsSearchModal.tsx # Search & preview lrclib.net results
 │   ├── EditMetadataModal.tsx # Edit song title/artist metadata
 │   └── SearchResults.tsx     # YouTube search result cards

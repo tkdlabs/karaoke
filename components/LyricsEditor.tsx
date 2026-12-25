@@ -1,16 +1,16 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
-import { getVideoUrl, adjustLyricsOffset } from "@/lib/api";
+import { getVideoUrl, adjustLyricsOffset, setSongLyrics } from "@/lib/api";
 
-interface LrcLine {
-  time: number; // seconds
+interface EditableLine {
+  time: number | null; // seconds; null for unsynced lines
   text: string;
 }
 
-function parseLrc(lrc: string): LrcLine[] {
-  const lines: LrcLine[] = [];
-  const re = /^\[(\d{2}):(\d{2})\.(\d{2})\]\s*(.*)$/;
+function parseLrc(lrc: string): EditableLine[] {
+  const lines: EditableLine[] = [];
+  const re = /^\[(\d+):(\d{2})\.(\d{2})\]\s*(.*)$/;
   for (const raw of lrc.split("\n")) {
     const m = re.exec(raw.trim());
     if (m) {
@@ -19,6 +19,25 @@ function parseLrc(lrc: string): LrcLine[] {
     }
   }
   return lines;
+}
+
+function parsePlainLyrics(plain: string): EditableLine[] {
+  return plain
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((text) => ({ time: null, text }));
+}
+
+function getInitialLines(
+  lyricsSynced: string | null,
+  lyricsPlain: string | null
+): EditableLine[] {
+  if (lyricsSynced) {
+    const parsed = parseLrc(lyricsSynced);
+    if (parsed.length > 0) return parsed;
+  }
+  return lyricsPlain ? parsePlainLyrics(lyricsPlain) : [];
 }
 
 function formatTimestamp(s: number): string {
@@ -32,18 +51,20 @@ function formatTimestamp(s: number): string {
 }
 
 function formatLrcTime(s: number): string {
-  const mins = Math.floor(s / 60);
-  const secs = s % 60;
-  const wholeSecs = Math.floor(secs);
-  const centis = Math.floor((secs - wholeSecs) * 100);
-  return `${mins.toString().padStart(2, "0")}:${wholeSecs.toString().padStart(2, "0")}.${centis.toString().padStart(2, "0")}`;
+  const totalCentis = Math.max(0, Math.round(s * 100));
+  const mins = Math.floor(totalCentis / 6000);
+  const secs = Math.floor((totalCentis % 6000) / 100);
+  const centis = totalCentis % 100;
+  return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}.${centis.toString().padStart(2, "0")}`;
 }
 
 interface LyricsEditorProps {
   songId: string;
   title: string;
   duration: number;
-  lyricsSynced: string;
+  lyricsSynced: string | null;
+  lyricsPlain: string | null;
+  lyricsSource: string | null;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -53,6 +74,8 @@ export function LyricsEditor({
   title,
   duration: totalDuration,
   lyricsSynced,
+  lyricsPlain,
+  lyricsSource,
   onClose,
   onSaved,
 }: LyricsEditorProps) {
@@ -65,16 +88,24 @@ export function LyricsEditor({
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [currentLyrics, setCurrentLyrics] = useState(lyricsSynced);
+  const [lines, setLines] = useState<EditableLine[]>(() =>
+    getInitialLines(lyricsSynced, lyricsPlain)
+  );
+  const [mode, setMode] = useState<"synced" | "unsynced">(() => {
+    if (lyricsSynced && parseLrc(lyricsSynced).length > 0) return "synced";
+    return "unsynced";
+  });
 
-  const lrcLines = parseLrc(currentLyrics);
+  const isSynced = mode === "synced";
+  const anchoredCount = lines.filter((line) => line.time != null).length;
+  const selectedLine = selectedLineIndex != null ? lines[selectedLineIndex] : null;
 
   // Find the current lyric line index
   const currentLineIndex = (() => {
     let idx = -1;
-    for (let i = 0; i < lrcLines.length; i++) {
-      if (lrcLines[i].time <= currentTime) idx = i;
-      else break;
+    for (let i = 0; i < lines.length; i++) {
+      const time = lines[i].time;
+      if (time != null && time <= currentTime) idx = i;
     }
     return idx;
   })();
@@ -135,13 +166,13 @@ export function LyricsEditor({
   );
 
   const handleApply = useCallback(async () => {
-    if (selectedLineIndex == null) return;
+    if (selectedLineIndex == null || mode !== "synced") return;
     setIsSaving(true);
     setSaveMessage(null);
     try {
       const updated = await adjustLyricsOffset(songId, currentTime, selectedLineIndex);
       if (updated.lyrics_synced) {
-        setCurrentLyrics(updated.lyrics_synced);
+        setLines(parseLrc(updated.lyrics_synced));
       }
       setSaveMessage("Lyrics adjusted successfully!");
       setSelectedLineIndex(null);
@@ -153,18 +184,75 @@ export function LyricsEditor({
     } finally {
       setIsSaving(false);
     }
-  }, [songId, currentTime, selectedLineIndex, onSaved]);
+  }, [songId, currentTime, selectedLineIndex, mode, onSaved]);
+
+  const saveAnchoredLyrics = useCallback(
+    async (anchoredLines: EditableLine[]) => {
+      const lrc = anchoredLines
+        .map((line) => `[${formatLrcTime(line.time ?? 0)}]${line.text}`)
+        .join("\n");
+
+      setIsSaving(true);
+      setSaveMessage(null);
+      try {
+        const updated = await setSongLyrics(songId, {
+          synced_lyrics: lrc,
+          plain_lyrics: lyricsPlain,
+          source: lyricsSource || "manual",
+        });
+        setLines(
+          updated.lyrics_synced ? parseLrc(updated.lyrics_synced) : anchoredLines
+        );
+        setMode("synced");
+        setSelectedLineIndex(null);
+        setSaveMessage("Lyrics synced successfully!");
+        onSaved();
+      } catch (err) {
+        setSaveMessage(
+          err instanceof Error ? err.message : "Failed to save synced lyrics"
+        );
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [songId, lyricsPlain, lyricsSource, onSaved]
+  );
 
   const handleAnchorAndNext = useCallback(async () => {
     if (selectedLineIndex == null) return;
+
+    if (mode === "unsynced") {
+      const updatedLines = lines.map((line, i) =>
+        i === selectedLineIndex ? { ...line, time: currentTime } : line
+      );
+      setLines(updatedLines);
+      setSaveMessage(null);
+
+      const hasUntimed = updatedLines.some((line) => line.time == null);
+      if (hasUntimed) {
+        let nextIndex = updatedLines.findIndex(
+          (line, i) => i > selectedLineIndex && line.time == null
+        );
+        if (nextIndex === -1) {
+          nextIndex = updatedLines.findIndex((line) => line.time == null);
+        }
+        setSelectedLineIndex(nextIndex === -1 ? null : nextIndex);
+        return;
+      }
+
+      await saveAnchoredLyrics(updatedLines);
+      return;
+    }
+
     setIsSaving(true);
     setSaveMessage(null);
     try {
       const updated = await adjustLyricsOffset(songId, currentTime, selectedLineIndex);
+      const updatedLyrics = updated.lyrics_synced || "";
       if (updated.lyrics_synced) {
-        setCurrentLyrics(updated.lyrics_synced);
+        setLines(parseLrc(updated.lyrics_synced));
       }
-      const nextLines = parseLrc(updated.lyrics_synced || "");
+      const nextLines = parseLrc(updatedLyrics);
       if (selectedLineIndex + 1 < nextLines.length) {
         setSelectedLineIndex(selectedLineIndex + 1);
       } else {
@@ -179,14 +267,23 @@ export function LyricsEditor({
     } finally {
       setIsSaving(false);
     }
-  }, [songId, currentTime, selectedLineIndex, onSaved]);
+  }, [
+    mode,
+    lines,
+    songId,
+    currentTime,
+    selectedLineIndex,
+    saveAnchoredLyrics,
+    onSaved,
+  ]);
 
   const handleLyricClick = useCallback((index: number) => {
     setSelectedLineIndex((prev) => (prev === index ? null : index));
     setSaveMessage(null);
   }, []);
 
-  const handleLyricDoubleClick = useCallback((time: number) => {
+  const handleLyricDoubleClick = useCallback((time: number | null) => {
+    if (time == null) return;
     const video = videoRef.current;
     if (!video) return;
     video.currentTime = time;
@@ -200,7 +297,14 @@ export function LyricsEditor({
       <div className="bg-gray-900 rounded-lg max-w-4xl w-full overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700 shrink-0">
-          <h3 className="text-sm font-medium truncate">Edit Lyrics — {title}</h3>
+          <div className="min-w-0">
+            <h3 className="text-sm font-medium truncate">Edit Lyrics — {title}</h3>
+            {!isSynced && lines.length > 0 && (
+              <span className="text-xs text-yellow-400">
+                Unsynced — {anchoredCount}/{lines.length} lines anchored
+              </span>
+            )}
+          </div>
           <button
             onClick={() => {
               videoRef.current?.pause();
@@ -258,10 +362,10 @@ export function LyricsEditor({
           ref={lyricsContainerRef}
           className="flex-1 overflow-y-auto px-4 py-2 min-h-0"
         >
-          {lrcLines.length === 0 ? (
-            <p className="text-gray-500 text-sm">No synced lyrics to display.</p>
+          {lines.length === 0 ? (
+            <p className="text-gray-500 text-sm">No lyrics to display.</p>
           ) : (
-            lrcLines.map((line, i) => {
+            lines.map((line, i) => {
               const isSelected = i === selectedLineIndex;
               const isCurrent = i === currentLineIndex;
               return (
@@ -277,8 +381,14 @@ export function LyricsEditor({
                         : "text-gray-400 hover:bg-gray-800"
                   }`}
                 >
-                  <span className="text-gray-600 mr-2">
-                    [{formatLrcTime(line.time)}]
+                  <span
+                    className={`mr-2 ${
+                      line.time == null ? "text-gray-700" : "text-gray-600"
+                    }`}
+                  >
+                    {line.time != null
+                      ? `[${formatLrcTime(line.time)}]`
+                      : "[--:--.--]"}
                   </span>
                   {line.text || <span className="text-gray-700">♪</span>}
                 </div>
@@ -287,29 +397,36 @@ export function LyricsEditor({
           )}
         </div>
 
-        {/* Offset controls */}
+        {/* Anchor / offset controls */}
         <div className="px-4 py-3 border-t border-gray-700 shrink-0 space-y-2">
           <p className="text-xs text-gray-500">
-            Click a line to select it, then Apply Offset to set it to the current video time. Double-click to seek.
+            {isSynced
+              ? "Click a line to select it, then Apply Offset to shift it and all following lines to the current video time, or Anchor & Next to shift and advance. Double-click to seek."
+              : "Unsynced lyrics: click a line, play or seek to where it starts, then Anchor & Next to add its timestamp. Offset mode becomes available once every line is anchored."}
           </p>
           <div className="flex items-center gap-3 flex-wrap">
-            {selectedLineIndex != null && lrcLines[selectedLineIndex] && (
+            {selectedLine && selectedLineIndex != null && (
               <>
                 <span className="text-xs text-gray-400">Selected:</span>
                 <span className="text-sm font-mono text-orange-300 truncate max-w-xs">
-                  [{formatLrcTime(lrcLines[selectedLineIndex].time)}] {lrcLines[selectedLineIndex].text || "♪"}
+                  {selectedLine.time != null
+                    ? `[${formatLrcTime(selectedLine.time)}] `
+                    : ""}
+                  {selectedLine.text || "♪"}
                 </span>
                 <span className="text-xs text-gray-500">→</span>
                 <span className="text-sm font-mono text-green-300">
                   {formatTimestamp(currentTime)}
                 </span>
-                <button
-                  onClick={handleApply}
-                  disabled={isSaving}
-                  className="px-3 py-1.5 text-sm bg-green-700 hover:bg-green-600 rounded disabled:opacity-50 shrink-0"
-                >
-                  {isSaving ? "Applying..." : "Apply Offset"}
-                </button>
+                {isSynced && (
+                  <button
+                    onClick={handleApply}
+                    disabled={isSaving}
+                    className="px-3 py-1.5 text-sm bg-green-700 hover:bg-green-600 rounded disabled:opacity-50 shrink-0"
+                  >
+                    {isSaving ? "Applying..." : "Apply Offset"}
+                  </button>
+                )}
                 <button
                   onClick={handleAnchorAndNext}
                   disabled={isSaving}

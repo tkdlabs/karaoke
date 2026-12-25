@@ -434,12 +434,12 @@ export function SongLibrary({
                   >
                     {hasLyrics ? "Re-search Lyrics" : "Search Lyrics"}
                   </button>
-                  {hasSyncedLyrics && isReady && (
+                  {hasLyrics && isReady && (
                     <button
                       onClick={() => setEditingLyricsSong(song)}
                       className="px-2 py-1 text-xs bg-violet-900 hover:bg-violet-800 rounded"
                     >
-                      Edit Lyrics
+                      {hasSyncedLyrics ? "Edit Lyrics" : "Add Timestamps"}
                     </button>
                   )}
                   {hasLyrics && (
@@ -752,12 +752,14 @@ export function SongLibrary({
         />
       )}
 
-      {editingLyricsSong && editingLyricsSong.lyrics_synced && (
+      {editingLyricsSong && (editingLyricsSong.lyrics_synced || editingLyricsSong.lyrics_plain) && (
         <LyricsEditor
           songId={editingLyricsSong.id}
           title={editingLyricsSong.title}
           duration={editingLyricsSong.duration || 0}
           lyricsSynced={editingLyricsSong.lyrics_synced}
+          lyricsPlain={editingLyricsSong.lyrics_plain}
+          lyricsSource={editingLyricsSong.lyrics_source}
           onClose={() => setEditingLyricsSong(null)}
           onSaved={onSongsRefresh}
         />
