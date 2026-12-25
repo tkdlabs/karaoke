@@ -382,8 +382,8 @@ export function LyricsEditor({
   const progress = totalDuration > 0 ? (currentTime / totalDuration) * 100 : 0;
 
   return (
-    <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-      <div className="bg-gray-900 rounded-lg max-w-4xl w-full overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-gray-900 rounded-lg w-[98vw] max-w-[1600px] h-[95vh] max-h-[95vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700 shrink-0">
           <div className="min-w-0">
@@ -405,181 +405,192 @@ export function LyricsEditor({
           </button>
         </div>
 
-        {/* Video */}
-        <video
-          ref={videoRef}
-          src={getVideoUrl(songId, "original")}
-          playsInline
-          preload="auto"
-          className="w-full aspect-video bg-black shrink-0"
-          onClick={handlePlayPause}
-        />
-
-        {/* Transport controls */}
-        <div className="px-4 py-2 space-y-2 shrink-0 border-b border-gray-700">
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
+        {/* Side-by-side on desktop, stacked on narrow screens */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          {/* Left column: video + transport + instructions */}
+          <div className="flex flex-col shrink-0 min-w-0 border-b lg:border-b-0 lg:border-r border-gray-700 lg:min-h-0 lg:overflow-y-auto">
+            <video
+              ref={videoRef}
+              src={getVideoUrl(songId, "original")}
+              playsInline
+              preload="auto"
+              className="w-full aspect-video bg-black shrink-0"
               onClick={handlePlayPause}
-              className="px-4 py-1.5 text-sm bg-blue-700 hover:bg-blue-600 rounded shrink-0"
-            >
-              {isPlaying ? "Pause" : "Play"}
-            </button>
-            <button
-              onClick={() => seekTo(0)}
-              title="Seek to beginning (Home)"
-              className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
-            >
-              Start
-            </button>
-            <button
-              onClick={() => seekBy(-5)}
-              title="Seek back 5 seconds (Left Arrow)"
-              className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
-            >
-              −5s
-            </button>
-            <button
-              onClick={() => seekBy(5)}
-              title="Seek forward 5 seconds (Right Arrow)"
-              className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
-            >
-              +5s
-            </button>
-            <span className="text-sm font-mono text-gray-200">
-              {formatTimestamp(currentTime)}
-            </span>
-            <span className="text-xs text-gray-500">/</span>
-            <span className="text-sm font-mono text-gray-400">
-              {formatTimestamp(totalDuration)}
-            </span>
-          </div>
-
-          {/* Seek bar */}
-          <div
-            ref={seekBarRef}
-            onClick={handleSeek}
-            className="w-full h-2 bg-gray-700 rounded cursor-pointer relative"
-          >
-            <div
-              className="h-full bg-blue-500 rounded"
-              style={{ width: `${progress}%` }}
             />
-          </div>
-        </div>
 
-        {/* Lyrics panel */}
-        <div
-          ref={lyricsContainerRef}
-          className="flex-1 overflow-y-auto px-4 py-2 min-h-0"
-        >
-          {lines.length === 0 ? (
-            <p className="text-gray-500 text-sm">No lyrics to display.</p>
-          ) : (
-            lines.map((line, i) => {
-              const isSelected = i === selectedLineIndex;
-              const isCurrent = i === currentLineIndex;
-              return (
-                <div
-                  key={i}
-                  onClick={() => handleLyricClick(i)}
-                  onDoubleClick={() => handleLyricDoubleClick(line.time)}
-                  className={`py-1 px-2 rounded cursor-pointer text-sm font-mono transition-colors ${
-                    isSelected
-                      ? "bg-orange-900/60 text-orange-200 ring-1 ring-orange-500"
-                      : isCurrent
-                        ? "bg-blue-900/50 text-blue-200"
-                        : "text-gray-400 hover:bg-gray-800"
-                  }`}
+            {/* Transport controls */}
+            <div className="px-4 py-2 space-y-2 shrink-0 border-b border-gray-700">
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  onClick={handlePlayPause}
+                  className="px-4 py-1.5 text-sm bg-blue-700 hover:bg-blue-600 rounded shrink-0"
                 >
-                  <span
-                    className={`mr-2 ${
-                      line.time == null ? "text-gray-700" : "text-gray-600"
-                    }`}
-                  >
-                    {line.time != null
-                      ? `[${formatLrcTime(line.time)}]`
-                      : "[--:--.--]"}
-                  </span>
-                  {line.text || <span className="text-gray-700">♪</span>}
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Anchor / offset controls */}
-        <div className="px-4 py-3 border-t border-gray-700 shrink-0 space-y-2">
-          <p className="text-xs text-gray-500">
-            {isSynced
-              ? "Click a line to select it, then Apply Offset to shift it and all following lines to the current video time, or Anchor & Next to shift and advance. Double-click to seek."
-              : "Unsynced lyrics: click a line, play or seek to where it starts, then Anchor & Next to add its timestamp. Offset mode becomes available once every line is anchored."}
-          </p>
-          <div className="flex items-center gap-3 flex-wrap">
-            {selectedLine && selectedLineIndex != null && (
-              <>
-                <span className="text-xs text-gray-400">Selected:</span>
-                <span className="text-sm font-mono text-orange-300 truncate max-w-xs">
-                  {selectedLine.time != null
-                    ? `[${formatLrcTime(selectedLine.time)}] `
-                    : ""}
-                  {selectedLine.text || "♪"}
-                </span>
-                <span className="text-xs text-gray-500">→</span>
-                <span className="text-sm font-mono text-green-300">
+                  {isPlaying ? "Pause" : "Play"}
+                </button>
+                <button
+                  onClick={() => seekTo(0)}
+                  title="Seek to beginning (Home)"
+                  className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+                >
+                  Start
+                </button>
+                <button
+                  onClick={() => seekBy(-5)}
+                  title="Seek back 5 seconds (Left Arrow)"
+                  className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+                >
+                  −5s
+                </button>
+                <button
+                  onClick={() => seekBy(5)}
+                  title="Seek forward 5 seconds (Right Arrow)"
+                  className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+                >
+                  +5s
+                </button>
+                <span className="text-sm font-mono text-gray-200">
                   {formatTimestamp(currentTime)}
                 </span>
+                <span className="text-xs text-gray-500">/</span>
+                <span className="text-sm font-mono text-gray-400">
+                  {formatTimestamp(totalDuration)}
+                </span>
+              </div>
+
+              {/* Seek bar */}
+              <div
+                ref={seekBarRef}
+                onClick={handleSeek}
+                className="w-full h-2 bg-gray-700 rounded cursor-pointer relative"
+              >
+                <div
+                  className="h-full bg-blue-500 rounded"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Instructions + shortcuts */}
+            <div className="px-4 py-3 space-y-2">
+              <p className="text-xs text-gray-500">
+                {isSynced
+                  ? "Click a line to select it, then Apply Offset to shift it and all following lines to the current video time, or Anchor & Next to shift and advance. Double-click to seek."
+                  : "Unsynced lyrics: click a line, play or seek to where it starts, then Anchor & Next to add its timestamp. Offset mode becomes available once every line is anchored."}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
+                <span>
+                  <Kbd>Space</Kbd> Play/Pause
+                </span>
+                <span>
+                  <Kbd>←</Kbd>/<Kbd>→</Kbd> ±5s
+                </span>
+                <span>
+                  <Kbd>Home</Kbd> Start
+                </span>
+                <span>
+                  <Kbd>Enter</Kbd> Anchor &amp; Next
+                </span>
                 {isSynced && (
-                  <button
-                    onClick={handleApply}
-                    disabled={isSaving}
-                    className="px-3 py-1.5 text-sm bg-green-700 hover:bg-green-600 rounded disabled:opacity-50 shrink-0"
-                  >
-                    {isSaving ? "Applying..." : "Apply Offset"}
-                  </button>
+                  <span>
+                    <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> Apply Offset
+                  </span>
                 )}
-                <button
-                  onClick={handleAnchorAndNext}
-                  disabled={isSaving}
-                  className="px-3 py-1.5 text-sm bg-orange-700 hover:bg-orange-600 rounded disabled:opacity-50 shrink-0"
-                >
-                  {isSaving ? "..." : "Anchor & Next"}
-                </button>
-              </>
-            )}
-            {selectedLineIndex == null && (
-              <span className="text-xs text-gray-500 italic">No line selected</span>
-            )}
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
-            <span>
-              <Kbd>Space</Kbd> Play/Pause
-            </span>
-            <span>
-              <Kbd>←</Kbd>/<Kbd>→</Kbd> ±5s
-            </span>
-            <span>
-              <Kbd>Home</Kbd> Start
-            </span>
-            <span>
-              <Kbd>Enter</Kbd> Anchor &amp; Next
-            </span>
-            {isSynced && (
-              <span>
-                <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> Apply Offset
-              </span>
-            )}
-          </div>
-          {saveMessage && (
-            <p
-              className={`text-xs ${
-                saveMessage.includes("success")
-                  ? "text-green-400"
-                  : "text-red-400"
-              }`}
+
+          {/* Right column: lyrics + action controls */}
+          <div className="flex flex-col min-h-[45vh] min-w-0 lg:min-h-0">
+            <div
+              ref={lyricsContainerRef}
+              className="flex-1 overflow-y-auto px-4 py-2 min-h-0"
             >
-              {saveMessage}
-            </p>
-          )}
+              {lines.length === 0 ? (
+                <p className="text-gray-500 text-sm">No lyrics to display.</p>
+              ) : (
+                lines.map((line, i) => {
+                  const isSelected = i === selectedLineIndex;
+                  const isCurrent = i === currentLineIndex;
+                  return (
+                    <div
+                      key={i}
+                      onClick={() => handleLyricClick(i)}
+                      onDoubleClick={() => handleLyricDoubleClick(line.time)}
+                      className={`py-1 px-2 rounded cursor-pointer text-sm font-mono transition-colors ${
+                        isSelected
+                          ? "bg-orange-900/60 text-orange-200 ring-1 ring-orange-500"
+                          : isCurrent
+                            ? "bg-blue-900/50 text-blue-200"
+                            : "text-gray-400 hover:bg-gray-800"
+                      }`}
+                    >
+                      <span
+                        className={`mr-2 ${
+                          line.time == null ? "text-gray-700" : "text-gray-600"
+                        }`}
+                      >
+                        {line.time != null
+                          ? `[${formatLrcTime(line.time)}]`
+                          : "[--:--.--]"}
+                      </span>
+                      {line.text || <span className="text-gray-700">♪</span>}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Anchor / offset controls */}
+            <div className="px-4 py-3 border-t border-gray-700 shrink-0 space-y-2">
+              <div className="flex items-center gap-3 flex-wrap">
+                {selectedLine && selectedLineIndex != null && (
+                  <>
+                    <span className="text-xs text-gray-400">Selected:</span>
+                    <span className="text-sm font-mono text-orange-300 truncate max-w-xs">
+                      {selectedLine.time != null
+                        ? `[${formatLrcTime(selectedLine.time)}] `
+                        : ""}
+                      {selectedLine.text || "♪"}
+                    </span>
+                    <span className="text-xs text-gray-500">→</span>
+                    <span className="text-sm font-mono text-green-300">
+                      {formatTimestamp(currentTime)}
+                    </span>
+                    {isSynced && (
+                      <button
+                        onClick={handleApply}
+                        disabled={isSaving}
+                        className="px-3 py-1.5 text-sm bg-green-700 hover:bg-green-600 rounded disabled:opacity-50 shrink-0"
+                      >
+                        {isSaving ? "Applying..." : "Apply Offset"}
+                      </button>
+                    )}
+                    <button
+                      onClick={handleAnchorAndNext}
+                      disabled={isSaving}
+                      className="px-3 py-1.5 text-sm bg-orange-700 hover:bg-orange-600 rounded disabled:opacity-50 shrink-0"
+                    >
+                      {isSaving ? "..." : "Anchor & Next"}
+                    </button>
+                  </>
+                )}
+                {selectedLineIndex == null && (
+                  <span className="text-xs text-gray-500 italic">No line selected</span>
+                )}
+              </div>
+              {saveMessage && (
+                <p
+                  className={`text-xs ${
+                    saveMessage.includes("success")
+                      ? "text-green-400"
+                      : "text-red-400"
+                  }`}
+                >
+                  {saveMessage}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
