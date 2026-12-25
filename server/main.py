@@ -457,6 +457,7 @@ def import_song(
   file: UploadFile = File(...),
   title: str | None = Form(None),
   artist: str | None = Form(None),
+  generated: bool = Form(False),
 ):
   """Import a local video file into the library (no yt-dlp required)."""
   song_id = uuid.uuid4().hex[:12]
@@ -481,6 +482,7 @@ def import_song(
       "source_url": original_name,
       "video_filename": video_filename,
       "thumbnail_url": None,
+      "generated": int(generated),
       "status": "downloading",
     }
   )
@@ -1959,19 +1961,27 @@ def _import_worker(song_id: str, output_path: Path) -> None:
       timeout=30,
     )
     duration = 0.0
+    generated = False
     if probe.returncode == 0:
       import json
 
       try:
-        duration = float(json.loads(probe.stdout)["format"]["duration"])
-      except (KeyError, ValueError, json.JSONDecodeError):
+        probe_data = json.loads(probe.stdout)
+        duration = float(probe_data["format"]["duration"])
+        tags = probe_data["format"].get("tags") or {}
+        # Pipeline-rendered videos carry a "generated" tag; manual imports don't.
+        generated = str(tags.get("generated", "")).strip().lower() == "true"
+      except (KeyError, ValueError, TypeError, json.JSONDecodeError):
         pass
     else:
       raise RuntimeError(
         f"Not a playable video: {probe.stderr.decode(errors='replace')[-300:]}"
       )
 
-    db.update_song(song_id, status="ready", duration=duration)
+    updates = {"status": "ready", "duration": duration}
+    if generated:
+      updates["generated"] = 1
+    db.update_song(song_id, **updates)
     log.info(f"Import complete: {song_id}")
     _generate_thumbnail(song_id, output_path)
   except Exception as e:

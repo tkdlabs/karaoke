@@ -28,6 +28,7 @@ class Song(BaseModel):
     source_url: str
     video_filename: str | None = None
     thumbnail_url: str | None = None
+    generated: bool = False
     status: str = "pending"
     error_message: str | None = None
     lyrics_synced: str | None = None

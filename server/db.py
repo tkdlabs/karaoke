@@ -33,6 +33,7 @@ def init_db() -> None:
             source_url TEXT NOT NULL,
             video_filename TEXT,
             thumbnail_url TEXT,
+            generated INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'pending',
             error_message TEXT,
             lyrics_synced TEXT,
@@ -79,6 +80,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     """Add columns that may be missing from older schema versions."""
     existing = {row[1] for row in conn.execute("PRAGMA table_info(songs)").fetchall()}
     new_columns = {
+        "generated": "INTEGER NOT NULL DEFAULT 0",
         "lyrics_synced": "TEXT",
         "lyrics_plain": "TEXT",
         "lyrics_source": "TEXT",

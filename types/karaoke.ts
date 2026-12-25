@@ -15,6 +15,7 @@ export interface Song {
   source_url: string;
   video_filename: string | null;
   thumbnail_url: string | null;
+  generated: boolean;
   status: "pending" | "downloading" | "ready" | "error";
   error_message: string | null;
   lyrics_synced: string | null;
