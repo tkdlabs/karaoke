@@ -58,6 +58,14 @@ function formatLrcTime(s: number): string {
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}.${centis.toString().padStart(2, "0")}`;
 }
 
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="px-1 py-0.5 bg-gray-800 border border-gray-700 rounded text-gray-400">
+      {children}
+    </kbd>
+  );
+}
+
 interface LyricsEditorProps {
   songId: string;
   title: string;
@@ -151,18 +159,34 @@ export function LyricsEditor({
     }
   }, []);
 
+  const seekTo = useCallback(
+    (time: number) => {
+      const upper = totalDuration > 0 ? totalDuration : Number.POSITIVE_INFINITY;
+      const clamped = Math.max(0, Math.min(upper, time));
+      const video = videoRef.current;
+      if (video) video.currentTime = clamped;
+      setCurrentTime(clamped);
+    },
+    [totalDuration]
+  );
+
+  const seekBy = useCallback(
+    (delta: number) => {
+      const base = videoRef.current?.currentTime ?? 0;
+      seekTo(base + delta);
+    },
+    [seekTo]
+  );
+
   const handleSeek = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       const bar = seekBarRef.current;
-      const video = videoRef.current;
-      if (!bar || !video) return;
+      if (!bar) return;
       const rect = bar.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const newTime = ratio * totalDuration;
-      video.currentTime = newTime;
-      setCurrentTime(newTime);
+      seekTo(ratio * totalDuration);
     },
-    [totalDuration]
+    [totalDuration, seekTo]
   );
 
   const handleApply = useCallback(async () => {
@@ -282,13 +306,73 @@ export function LyricsEditor({
     setSaveMessage(null);
   }, []);
 
-  const handleLyricDoubleClick = useCallback((time: number | null) => {
-    if (time == null) return;
-    const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = time;
-    setCurrentTime(time);
-  }, []);
+  const handleLyricDoubleClick = useCallback(
+    (time: number | null) => {
+      if (time == null) return;
+      seekTo(time);
+    },
+    [seekTo]
+  );
+
+  // Keyboard shortcuts: Space play/pause, arrows ±5s, Home start, Enter/Shift+Enter anchor/offset
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      switch (e.key) {
+        case " ":
+          e.preventDefault();
+          if (e.repeat) return;
+          handlePlayPause();
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          seekBy(-5);
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          seekBy(5);
+          break;
+        case "Home":
+          e.preventDefault();
+          seekTo(0);
+          break;
+        case "Enter":
+          if (selectedLineIndex == null) return;
+          e.preventDefault();
+          if (e.repeat || isSaving) return;
+          if (e.shiftKey) {
+            if (isSynced) handleApply();
+          } else {
+            handleAnchorAndNext();
+          }
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    handlePlayPause,
+    seekBy,
+    seekTo,
+    selectedLineIndex,
+    isSaving,
+    isSynced,
+    handleApply,
+    handleAnchorAndNext,
+  ]);
 
   const progress = totalDuration > 0 ? (currentTime / totalDuration) * 100 : 0;
 
@@ -328,12 +412,33 @@ export function LyricsEditor({
 
         {/* Transport controls */}
         <div className="px-4 py-2 space-y-2 shrink-0 border-b border-gray-700">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <button
               onClick={handlePlayPause}
               className="px-4 py-1.5 text-sm bg-blue-700 hover:bg-blue-600 rounded shrink-0"
             >
               {isPlaying ? "Pause" : "Play"}
+            </button>
+            <button
+              onClick={() => seekTo(0)}
+              title="Seek to beginning (Home)"
+              className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+            >
+              Start
+            </button>
+            <button
+              onClick={() => seekBy(-5)}
+              title="Seek back 5 seconds (Left Arrow)"
+              className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+            >
+              −5s
+            </button>
+            <button
+              onClick={() => seekBy(5)}
+              title="Seek forward 5 seconds (Right Arrow)"
+              className="px-2 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded shrink-0"
+            >
+              +5s
             </button>
             <span className="text-sm font-mono text-gray-200">
               {formatTimestamp(currentTime)}
@@ -438,6 +543,25 @@ export function LyricsEditor({
             )}
             {selectedLineIndex == null && (
               <span className="text-xs text-gray-500 italic">No line selected</span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
+            <span>
+              <Kbd>Space</Kbd> Play/Pause
+            </span>
+            <span>
+              <Kbd>←</Kbd>/<Kbd>→</Kbd> ±5s
+            </span>
+            <span>
+              <Kbd>Home</Kbd> Start
+            </span>
+            <span>
+              <Kbd>Enter</Kbd> Anchor &amp; Next
+            </span>
+            {isSynced && (
+              <span>
+                <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> Apply Offset
+              </span>
             )}
           </div>
           {saveMessage && (

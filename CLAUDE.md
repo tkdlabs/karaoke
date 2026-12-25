@@ -172,7 +172,8 @@ Progress throttled to DB writes every 2s. On restart, stuck "processing" statuse
 
 - Format: LRC (`[MM:SS.CC] line text`)
 - Source: lrclib.net search (via `lrclib.py` + `lrcup` library)
-- Manual adjustment: anchor-based offset — pick a reference line + timestamp, all lines from that point shift
+- Manual adjustment: anchor-based offset — pick a reference line + timestamp, all lines from that point shift; plain lyrics can also be opened to anchor timestamps line by line
+- Editor shortcuts: Space play/pause, ←/→ ±5s, Home start, Enter anchor & next, Shift+Enter apply offset
 - Korean (Hangul) detected via Unicode range; if present, overlay renders two variants (lyrics + romanized)
 
 ## Key Files for Common Tasks
